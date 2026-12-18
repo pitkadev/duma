@@ -54,6 +54,18 @@ longer voice input).
 Choose whichever way suits you:
 
 <details open>
+<summary><b>M5Burner</b> (easiest)</summary>
+
+1. Open [M5Burner](https://docs.m5stack.com/en/download) and go to the **Cardputer** section.
+2. Search for **Duma** and click **Download**, then **Burn**.
+
+   *The M5Burner listing is waiting for M5Stack's review. Until then, use one of the other ways.*
+
+> ⚠️ Burning writes the whole flash: it replaces your current launcher. To keep a launcher, use Pusk below.
+
+</details>
+
+<details>
 <summary><b>With Pusk</b> (or another launcher)</summary>
 
 1. Download `Duma-x.y.z.bin` from the [latest release](https://github.com/pitkadev/duma/releases/latest).
