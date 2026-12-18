@@ -4,6 +4,7 @@
   duma.py setup                 asks for the Wi-Fi and the keys here and sends them to Duma
   duma.py setup duma.json       sends a settings file (the same keys as /duma/duma.json on the card)
   duma.py shot [OUT.png]        screenshot
+  duma.py shotin MS OUT.png CMD a screenshot MS after CMD starts (also while Duma is busy)
   duma.py "!mem" | "!state"     state (never shows the keys)
   duma.py "!key fn. enter"      key presses: enter esc tab tabhold bs fn<key>, or text
   duma.py "any text"            sent as typed, then Enter
@@ -71,6 +72,24 @@ def ask_settings():
     return cfg
 
 
+def read_shot(s, path):
+    hdr = line(s).split()
+    for _ in range(300):   # chat lines and logs come first
+        if hdr and hdr[0] == "SHOT":
+            break
+        hdr = line(s).split()
+    if not hdr or hdr[0] != "SHOT":
+        sys.exit(" ".join(hdr))
+    w, h, n = map(int, hdr[1:4])
+    raw = b""
+    while len(raw) < n:
+        c = s.read(n - len(raw))
+        if not c:
+            sys.exit("screenshot cut short")
+        raw += c
+    png(path, w, h, raw)
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -88,21 +107,13 @@ def main():
     s = open_port()
     if op == "shot":
         s.write(b"!shot\n")
-        hdr = line(s).split()
-        for _ in range(100):   # chat lines the app prints come first
-            if hdr and hdr[0] == "SHOT":
-                break
-            hdr = line(s).split()
-        if hdr[0] != "SHOT":
-            sys.exit(" ".join(hdr))
-        w, h, n = map(int, hdr[1:4])
-        raw = b""
-        while len(raw) < n:
-            c = s.read(n - len(raw))
-            if not c:
-                sys.exit("screenshot cut short")
-            raw += c
-        png(args[0] if args else "shot.png", w, h, raw)
+        read_shot(s, args[0] if args else "shot.png")
+    elif op == "shotin":
+        # a screenshot MS after CMD starts, even while Duma listens, answers or speaks
+        s.write(f"!shotin {args[0]}\n".encode())
+        s.write((" ".join(args[2:]) + "\n").encode())
+        s.timeout = 60
+        read_shot(s, args[1])
     else:
         s.write((" ".join([op] + args) + "\n").encode())
         if not op.startswith("!"):

@@ -146,7 +146,7 @@ static void start(std::function<void(JsonDocument &)> state, std::function<void(
   char name[16];
   snprintf(name, sizeof name, "Duma-%02X%02X", mac[4], mac[5]);
   apName = name;
-  if (apPass.isEmpty()) apPass = randomDigits(8);
+  apPass = randomDigits(8);  // a new one every time the setup screen opens
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apName.c_str(), apPass.c_str(), channel);
   delay(100);
@@ -194,8 +194,7 @@ static void stop() {
   delete server;
   server = nullptr;
   dns.stop();
-  WiFi.softAPdisconnect(true);
-  WiFi.mode(WIFI_STA);
+  WiFi.softAPdisconnect(true);  // turns the access point off; a home connection stays
   running = false;
 }
 

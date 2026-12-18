@@ -398,6 +398,9 @@ static String forScreen(const String &in) {
                  : n == 3 ? ((c & 0x0F) << 12) | ((in[i + 1] & 0x3F) << 6) | (in[i + 2] & 0x3F)
                           : ((c & 0x07) << 18) | ((in[i + 1] & 0x3F) << 12) | ((in[i + 2] & 0x3F) << 6) | (in[i + 3] & 0x3F);
     if (hasGlyph(cp)) out += in.substring(i, i + n);
+    // models like narrow and thin spaces and non-breaking hyphens, which the font lacks
+    else if ((cp >= 0x2000 && cp <= 0x200A) || cp == 0x202F || cp == 0x205F || cp == 0x3000) out += ' ';
+    else if (cp >= 0x2010 && cp <= 0x2012) out += '-';
     else if (cp == 0x2192) out += "->";
     else if (cp == 0x2190) out += "<-";
     else if (cp == 0x2264) out += "<=";
@@ -654,6 +657,17 @@ static void drawInput(uint32_t now) {
 static uint32_t lastDraw = 0;
 static bool moving = false;
 
+// A screenshot at a set time, taken even while Duma is busy listening, answering or speaking
+// (!shotin MS on the USB console): the pictures of the README are made so.
+static uint32_t shotAt = 0;
+static void sendShot();
+static void maybeShot() {
+  if (shotAt && (int32_t)(millis() - shotAt) >= 0) {
+    shotAt = 0;
+    sendShot();
+  }
+}
+
 // The settings list (Tab) and the page of keys; see "menu" below.
 enum Page { P_CHAT, P_MENU, P_KEYS, P_SETUP };
 static Page page = P_CHAT;
@@ -693,6 +707,7 @@ static void draw() {
   drawHeader(now);
   drawInput(now);
   canvas.pushSprite(0, 0);
+  maybeShot();
 }
 
 static void setStatus(const String &s) {
@@ -1043,7 +1058,7 @@ class ResponseBuffer : public Stream {
     const char *delta = doc["choices"][0]["delta"]["content"] | "";
     if (strlen(delta) > 24576 - text.length() || !text.concat(delta)) return false;
     if (String(doc["choices"][0]["finish_reason"] | "") == "length") limited = true;
-    if (millis() - lastShown > 120) show();
+    if (text.length() && millis() - lastShown > 120) show();  // no empty bubble before the first word
     return true;
   }
 
@@ -1270,6 +1285,7 @@ static void drawLevel(int peak, size_t n) {
   text(b, W - 12, y + 15, TEXT, F_SMALL, RIGHT);
   drawHeader(millis());
   canvas.pushSprite(0, 0);
+  maybeShot();
 }
 
 // Push-to-talk: records while Opt is held, then transcribes into the input line. With the SD card
@@ -1407,7 +1423,10 @@ static void speakText(const String &text) {
   if (WiFi.status() != WL_CONNECTED) return;
   setStatus("speaking (any key: stop)");
   KeyEvent ev;
-  tts::speak(text, cfg.voice, cfg.speed, [&]() { return kbd.poll(ev) || Serial.available(); });
+  tts::speak(text, cfg.voice, cfg.speed, [&]() {
+    maybeShot();
+    return kbd.poll(ev) || Serial.available();
+  });
   status = "";
 }
 
@@ -1449,8 +1468,7 @@ static void newChat() {
   anchorMsg = -1;
   follow = true;
   layout();
-  saveChat();
-  addMsg(R_INFO, "New chat");
+  saveChat();  // the greeting shows that the chat is new
 }
 
 static void handleCommand(const String &cmd) {
@@ -1914,16 +1932,20 @@ static void exitToLauncher() {
 
 // ---------------------------------------------------------------- USB console
 // A line is handled like typed input. Lines starting with "!" are for tests from a PC:
-// !shot (screenshot), !mem, !state, !cfg {json} (settings), !stt, !rec [ms] [force] (voice input tests),
+// !shot (screenshot), !shotin MS (one later, even while busy), !mem, !state, !cfg {json} (settings), !stt, !rec [ms] [force] (voice input tests),
 // !key <keys> (enter esc tab tabhold bs fn; fn. fn, fn/ or text).
 
-static void cmdShot() {
-  draw();
+static void sendShot() {
   size_t n = (size_t)W * H * 2;
   Serial.printf("SHOT %d %d %u 565\n", W, H, (unsigned)n);
   const uint8_t *b = (const uint8_t *)canvas.getBuffer();
   for (size_t o = 0; o < n; o += 512) Serial.write(b + o, min((size_t)512, n - o));
   Serial.flush();
+}
+
+static void cmdShot() {
+  draw();
+  sendShot();
 }
 
 static void debugCommand(const String &c) {
@@ -1946,6 +1968,12 @@ static void debugCommand(const String &c) {
         free(quiet);
       }
     }
+  } else if (c.startsWith("!type ")) {  // text into the input line, without Enter
+    input += c.substring(6);
+    Serial.println("OK");
+  } else if (c.startsWith("!shotin ")) {
+    shotAt = millis() + max(1L, c.substring(8).toInt());
+    Serial.println("OK");
   } else if (c.startsWith("!cfg ")) {
     // !cfg {json}: settings over USB, the same keys as duma.json (tools/duma.py setup).
     JsonDocument d;
