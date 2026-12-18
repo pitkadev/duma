@@ -1,0 +1,14 @@
+{
+  "wifi": [{"ssid": "MyWiFi", "pass": "my wifi password"}],
+  "provider": "Groq",
+  "api_key": "gsk_...",
+  "model": "openai/gpt-oss-120b",
+  "groq_key": "",
+  "voice": "Ava",
+  "speak": true,
+  "volume": 8,
+  "speed": 110,
+  "russian": false,
+  "max_tokens": 600,
+  "system": "You are an assistant on a tiny M5Stack Cardputer ADV (240x135 screen). Answer briefly, in plain text, no markdown, no tables. Reply in the user's language."
+}

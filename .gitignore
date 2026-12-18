@@ -1,0 +1,7 @@
+.pio/
+dist/
+backup/
+*.bin
+__pycache__/
+*.pyc
+duma.json
